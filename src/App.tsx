@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Suspense, lazy } from 'react';
+import FontSizeControls from '@/components/ui/FontSizeControls';
 import { useAuth } from '@/hooks/useAuth';
 import Layout from '@/pages/_components/Layout';
 import PublicLayout from '@/pages/_components/PublicLayout';
@@ -14,12 +15,9 @@ const Profile = lazy(() => import('@/pages/Profile'));
 const Progress = lazy(() => import('@/pages/Progress'));
 const Settings = lazy(() => import('@/pages/Settings'));
 const AprendizajeEjercicios = lazy(() => import('@/pages/AprendizajeEjercicios'));
-const AprendizajeEntrenadores = lazy(() => import('@/pages/AprendizajeEntrenadores'));
 const AprendizajePrimerosPasos = lazy(() => import('@/pages/AprendizajePrimerosPasos'));
 const AprendizajeIconosComunes = lazy(() => import('@/pages/AprendizajeIconosComunes'));
 const EmpresaAbout = lazy(() => import('@/pages/EmpresaAbout'));
-const EmpresaBlog = lazy(() => import('@/pages/EmpresaBlog'));
-const EmpresaTestimonials = lazy(() => import('@/pages/EmpresaTestimonials'));
 const EmpresaContact = lazy(() => import('@/pages/EmpresaContact'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 const Ranking = lazy(() => import('@/pages/Ranking'));
@@ -51,12 +49,9 @@ export default function App() {
         <Route element={<PublicLayout />}>
           <Route path="/" element={<Home />} />
           <Route path="/exercises" element={<AprendizajeEjercicios />} />
-          <Route path="/coaches" element={<AprendizajeEntrenadores />} />
           <Route path="/getting-started" element={<AprendizajePrimerosPasos />} />
           <Route path="/icons" element={<AprendizajeIconosComunes />} />
           <Route path="/about" element={<EmpresaAbout />} />
-          <Route path="/blog" element={<EmpresaBlog />} />
-          <Route path="/testimonials" element={<EmpresaTestimonials />} />
           <Route path="/contact" element={<EmpresaContact />} />
           <Route path="/login" element={<Login />} />
           <Route path="/template" element={<HomeTemplate />} />
@@ -78,6 +73,8 @@ export default function App() {
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>
+  {/* Floating A+/A- font size controls */}
+  <FontSizeControls />
     </Suspense>
   );
 }

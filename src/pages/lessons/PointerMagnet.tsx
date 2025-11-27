@@ -7,12 +7,10 @@ import { supabase } from '@/lib/supabaseClient';
 type Props = { lessonId: string };
 
 export default function PointerMagnet({ lessonId }: Props) {
-  const [phase, setPhase] = useState<'intro'|'running'|'done'|'timeout'>('intro');
-  const [timeLeft, setTimeLeft] = useState(30);
+  const [phase, setPhase] = useState<'intro'|'running'|'done'>('intro');
   const [holdSec, setHoldSec] = useState(0); // seconds cursor kept inside target
   const [requiredHold] = useState(10); // need to keep inside for 10s
-  const [attemptsLeft, setAttemptsLeft] = useState(5);
-  const [blocked, setBlocked] = useState(false);
+  const [errorsCount, setErrorsCount] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [animState, setAnimState] = useState<'idle'|'success'|'fail'>('idle');
   const [claiming, setClaiming] = useState(false);
@@ -57,19 +55,12 @@ export default function PointerMagnet({ lessonId }: Props) {
     }
   };
 
-  useEffect(()=>{
-    if (phase !== 'running') return;
-    if (timeLeft <= 0) { setPhase('timeout'); return; }
-    const t = setInterval(()=> setTimeLeft(t=>t-1), 1000);
-    return ()=> clearInterval(t);
-  },[phase,timeLeft]);
+  // No timer in tutorial version
 
   const start = () => {
     setPhase('running');
-    setTimeLeft(30);
     setHoldSec(0);
-    setAttemptsLeft(5);
-    setBlocked(false);
+  setErrorsCount(0);
     setFeedback(null);
     setCompleted(false);
   };
@@ -82,8 +73,8 @@ export default function PointerMagnet({ lessonId }: Props) {
       const maxY = Math.max(40, Math.floor(rect.height/2) - 40);
       const nx = Math.floor(Math.random() * (maxX*2) - maxX);
       const ny = Math.floor(Math.random() * (maxY*2) - maxY);
-  setPos({ x: nx, y: ny });
-  posRef.current = { x: nx, y: ny };
+      setPos({ x: nx, y: ny });
+      posRef.current = { x: nx, y: ny };
       // randomize initial velocity direction
       velRef.current = { x: (Math.random() > 0.5 ? 1 : -1) * (30 + Math.random()*40), y: (Math.random() > 0.5 ? 1 : -1) * (20 + Math.random()*30) };
     } catch { setPos({ x: 0, y: 0 }); }
@@ -111,11 +102,11 @@ export default function PointerMagnet({ lessonId }: Props) {
       if (nx > maxX) { nx = maxX; velRef.current.x = -Math.abs(velRef.current.x); }
       if (ny < minY) { ny = minY; velRef.current.y = Math.abs(velRef.current.y); }
       if (ny > maxY) { ny = maxY; velRef.current.y = -Math.abs(velRef.current.y); }
-  const rounded = { x: Math.round(nx), y: Math.round(ny) };
-  posRef.current = rounded;
-  setPos(rounded);
-  // if we have a recent cursor position, evaluate containment so stationary cursor can be detected
-  if (cursorRef.current) evaluateCursor(cursorRef.current.x, cursorRef.current.y, areaEl);
+      const rounded = { x: Math.round(nx), y: Math.round(ny) };
+      posRef.current = rounded;
+      setPos(rounded);
+      // if we have a recent cursor position, evaluate containment so stationary cursor can be detected
+      if (cursorRef.current) evaluateCursor(cursorRef.current.x, cursorRef.current.y, areaEl);
       rafRef.current = window.requestAnimationFrame(step);
     };
     rafRef.current = window.requestAnimationFrame(step);
@@ -146,23 +137,14 @@ export default function PointerMagnet({ lessonId }: Props) {
         tickRef.current = window.setInterval(()=> setHoldSec(h => h + 1), 1000);
       }
     } else {
-  if (exitTimeoutRef.current == null) {
+      if (exitTimeoutRef.current == null) {
         exitTimeoutRef.current = window.setTimeout(()=> {
           exitTimeoutRef.current = null;
           if (!insideRef.current) {
             try { playTone(220, 0.12); } catch {}
-            setAttemptsLeft(a => {
-              const next = a - 1;
-              if (next <= 0) {
-                setBlocked(true);
-                setFeedback('Se acabaron los intentos. Reintenta.');
-                setTimeout(()=> setFeedback(null),1200);
-                return 0;
-              }
-              setFeedback(`Saliste del área: intentos restantes ${next}`);
-              setTimeout(()=> setFeedback(null),900);
-              return next;
-            });
+            setErrorsCount(n => n + 1);
+            setFeedback('Saliste del área — intenta mantenerte dentro');
+            setTimeout(()=> setFeedback(null),900);
             setAnimState('fail');
             setTimeout(()=> setAnimState('idle'),400);
           }
@@ -232,7 +214,7 @@ export default function PointerMagnet({ lessonId }: Props) {
       <div className="p-6 max-w-3xl mx-auto text-center">
         <div className="bg-gradient-to-r from-emerald-400 to-green-500 text-white rounded-2xl p-6 shadow-md">
           <h2 className="text-2xl font-extrabold mb-2">Moviendo el Puntero (El Imán)</h2>
-          <p className="mb-4 opacity-90">Teoría: el puntero se mueve con el ratón. Ejercicio: sigue el círculo y mantén el puntero encima por {requiredHold} segundos. Tendrás <strong>30 segundos</strong> y {attemptsLeft} intentos.</p>
+          <p className="mb-4 opacity-90">Teoría: el puntero se mueve con el ratón. Ejercicio: sigue el círculo y mantén el puntero encima por {requiredHold} segundos. Sin temporizador ni intentos: solo se cuentan los errores al salir.</p>
           <div className="flex items-center justify-center gap-3">
             <Button onClick={start}>Comenzar</Button>
             <Button className="bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-400" onClick={()=>navigate('/lessons')}>Volver a lecciones</Button>
@@ -241,17 +223,6 @@ export default function PointerMagnet({ lessonId }: Props) {
       </div>
     );
   }
-
-  if (phase === 'timeout') return (
-    <div className="p-6 max-w-2xl mx-auto text-center">
-      <h2 className="text-xl font-bold mb-2 text-red-600">Se acabó el tiempo</h2>
-      <p className="mb-4">No te preocupes — puedes intentarlo de nuevo.</p>
-      <div className="flex items-center justify-center gap-3">
-        <Button onClick={()=>setPhase('intro')}>Volver</Button>
-        <Button onClick={start} variant="ghost">Intentar otra vez</Button>
-      </div>
-    </div>
-  );
 
   if (phase === 'done') return (
     <div className="p-6 max-w-2xl mx-auto text-center">
@@ -273,12 +244,12 @@ export default function PointerMagnet({ lessonId }: Props) {
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <div className="flex items-center justify-between mb-4">
-        <div>Tiempo restante: <strong>{timeLeft}s</strong></div>
-        <div>Objetivo: {holdSec} / {requiredHold}s</div>
+  <div>Objetivo: {holdSec} / {requiredHold}s</div>
+  <div>Errores: <strong>{errorsCount}</strong></div>
       </div>
 
       <div className="mb-4 p-4 bg-slate-50 rounded">
-        <div className="mb-3 text-sm text-slate-600">Mantén el cursor dentro del círculo durante {requiredHold} segundos continuos. Si sales tendrás un cooldown de {cooldownMs/1000}s antes de perder un intento.</div>
+  <div className="mb-3 text-sm text-slate-600">Mantén el cursor dentro del círculo durante {requiredHold} segundos continuos. Si sales, tras {cooldownMs/1000}s se registrará un error (sin expulsarte).</div>
         <div className="flex items-center justify-center mb-2">
           <div className={`px-3 py-1 rounded-full text-sm font-semibold ${holdSec < requiredHold ? 'bg-slate-200 text-slate-800' : 'bg-emerald-500 text-white'}`}>Progreso: {holdSec}s</div>
         </div>
@@ -299,7 +270,7 @@ export default function PointerMagnet({ lessonId }: Props) {
                   transform: `translate(${pos.x}px, ${pos.y}px)`
                 }}
               />
-              <div className="absolute text-xs bottom-3 right-3 text-slate-500">Intentos: {attemptsLeft}</div>
+              <div className="absolute text-xs bottom-3 right-3 text-slate-500">Errores: {errorsCount}</div>
               { debug && (
                 <div className="absolute top-3 left-3 bg-white/90 p-2 rounded text-xs text-slate-700 shadow">
                   <div>pos: {posRef.current.x}, {posRef.current.y}</div>
@@ -311,16 +282,11 @@ export default function PointerMagnet({ lessonId }: Props) {
 
         {feedback && <div className="mt-2 text-sm text-amber-700">{feedback}</div>}
 
-        {blocked && (
-          <div className="mt-3 flex items-center gap-2">
-            <Button onClick={() => { setAttemptsLeft(5); setBlocked(false); setFeedback(null); }}>Reintentar</Button>
-            <Button variant="ghost" onClick={() => { setBlocked(false); setAttemptsLeft(5); setHoldSec(requiredHold); }}>Saltar objetivo</Button>
-          </div>
-        )}
+  {/* sin bloqueo ni reintentos en modo tutorial */}
 
       </div>
 
-      <div className="text-xs text-slate-500">Consejo: mantén el cursor estable y no salgas del círculo.</div>
+  <div className="text-xs text-slate-500">Consejo: mantén el cursor estable y no salgas del círculo. Solo se registran errores.</div>
     </div>
   );
 }
